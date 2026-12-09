@@ -1,0 +1,37 @@
+name: Gerar APK
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extrair o projeto (envio pelo celular)
+        run: if [ -f StudioPro.zip ]; then unzip -o -q StudioPro.zip -x '.github/*'; fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Testar e compilar
+        run: |
+          set -o pipefail
+          gradle testDebugUnitTest assembleDebug --stacktrace 2>&1 | tee build.log
+      - name: Guardar o log se falhar
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: log-do-erro
+          path: build.log
+      - name: Publicar o APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk StudioPro.apk
+          gh release create "v0.1-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT" StudioPro.apk \
+            --title "Studio Pro (compilação $GITHUB_RUN_NUMBER)" --notes "APK para instalar no Android 10 ou superior."
